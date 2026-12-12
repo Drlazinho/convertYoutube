@@ -1,12 +1,22 @@
-const { app, BrowserWindow, ipcMain, dialog, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, protocol, shell, net } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const path = require('path')
 const os = require('os')
 const fs = require('fs')
-const { join } = require('path')
-const { tmpdir } = require('os')
+const { pathToFileURL } = require('url')
 const { create } = require('youtube-dl-exec')
 const crypto = require('crypto')
+
+const ALLOWED_MEDIA_EXTENSIONS = new Set(['.mp3', '.mp4', '.m4a', '.wav', '.ogg', '.webm', '.flac', '.aac'])
+
+function isSafeHttpUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
 
 const isWin = os.platform() === 'win32'
 const ytdlpBinary = isWin ? 'yt-dlp.exe' : 'yt-dlp'
@@ -59,7 +69,7 @@ const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) {
   app.quit()
 } else {
-  app.on('second-instance', (event, commandLine, workingDirectory) => {
+  app.on('second-instance', (_event, commandLine) => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore()
       mainWindow.focus()
@@ -68,9 +78,6 @@ if (!gotTheLock) {
     }
   })
 }
-
-// Emulate the jobs store
-const jobs = new Map()
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -88,7 +95,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webviewTag: true,
+      webviewTag: false,
     },
     icon: path.join(__dirname, '../build/icon.png'),
     backgroundColor: '#08080a',
@@ -109,10 +116,10 @@ function createWindow() {
         e.preventDefault() // Wait
       } else {
         // Interrupt and Exit
-        for (const [id, subprocess] of activeDownloads) {
+        for (const subprocess of activeDownloads.values()) {
           try {
             subprocess.kill()
-          } catch (err) { }
+          } catch { }
         }
       }
     }
@@ -139,7 +146,12 @@ app.on('open-url', (event, url) => {
 });
 
 app.whenReady().then(() => {
-  ipcMain.handle('open-external', (_, url) => shell.openExternal(url));
+  ipcMain.handle('open-external', (_, url) => {
+    if (!isSafeHttpUrl(url)) {
+      return { success: false, error: 'URL não permitida.' }
+    }
+    return shell.openExternal(url)
+  });
 
   // Auto-Updater Configuration
   autoUpdater.autoDownload = false;
@@ -183,12 +195,18 @@ app.whenReady().then(() => {
   });
   
   // Register custom protocol for playing local media files safely
-  protocol.registerFileProtocol('local-media', (request, callback) => {
-    const url = request.url.replace('local-media://', '')
+  protocol.handle('local-media', (request) => {
     try {
-      return callback({ path: decodeURIComponent(url) })
+      const rawPath = request.url.replace(/^local-media:\/\//, '')
+      const decodedPath = path.resolve(decodeURIComponent(rawPath))
+      const ext = path.extname(decodedPath).toLowerCase()
+      if (!ALLOWED_MEDIA_EXTENSIONS.has(ext) || !fs.existsSync(decodedPath)) {
+        return new Response('Forbidden', { status: 403 })
+      }
+      return net.fetch(pathToFileURL(decodedPath).toString())
     } catch (error) {
-      console.error(error)
+      console.error('Error handling local-media protocol:', error)
+      return new Response('Bad Request', { status: 400 })
     }
   })
 
@@ -334,6 +352,9 @@ ipcMain.handle('get-info', async (event, url) => {
 })
 
 ipcMain.handle('open-preview-window', (event, url) => {
+  if (!isSafeHttpUrl(url)) {
+    return { success: false, error: 'URL não permitida.' }
+  }
   const previewWin = new BrowserWindow({
     width: 850,
     height: 500,

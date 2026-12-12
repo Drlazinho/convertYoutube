@@ -9,25 +9,27 @@ export function SettingsTab() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        if (!window.electron) return;
+        const config = await window.electron.getSettings();
+        setDirectory(config.defaultDirectory || '');
+        setAutoSave(config.autoSave || false);
+        setSearchLimit(config.searchLimit || 20);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadSettings();
   }, []);
 
-  const loadSettings = async () => {
-    try {
-      const config = await (window as any).electron.getSettings();
-      setDirectory(config.defaultDirectory || '');
-      setAutoSave(config.autoSave || false);
-      setSearchLimit(config.searchLimit || 20);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleChooseDirectory = async () => {
     try {
-      const path = await (window as any).electron.chooseDirectory();
+      if (!window.electron) return;
+      const path = await window.electron.chooseDirectory();
       if (path) {
         setDirectory(path);
         setSaved(false);
@@ -39,7 +41,8 @@ export function SettingsTab() {
 
   const handleSave = async () => {
     try {
-      await (window as any).electron.saveSettings({ defaultDirectory: directory, autoSave, searchLimit });
+      if (!window.electron) return;
+      await window.electron.saveSettings({ defaultDirectory: directory, autoSave, searchLimit });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
@@ -85,7 +88,7 @@ export function SettingsTab() {
             <div>
               <h4 className="text-sm font-semibold text-white">Download Automático</h4>
               <p className="text-xs text-neutral-400 mt-1">
-                Salvar os arquivos direto na pasta padrão sem abrir a janela de "Salvar Como".
+                Salvar os arquivos direto na pasta padrão sem abrir a janela de &quot;Salvar Como&quot;.
               </p>
             </div>
             <button 

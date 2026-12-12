@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Download, Trash2, Clock, Play, Pause, Trash, Loader2, FolderSearch, Film, Music } from 'lucide-react';
 import { useHistory } from '@/hooks/useHistory';
 import { usePlayer } from '@/hooks/usePlayer';
-import { HistoryItem } from '@/types';
+import { HistoryItem, ProgressUpdate } from '@/types';
 
 export function HistoryTab({ historyManager, playerManager }: { historyManager: ReturnType<typeof useHistory>, playerManager: ReturnType<typeof usePlayer> }) {
   const { history, isLoaded, removeFromHistory, clearHistory } = historyManager;
@@ -13,24 +13,24 @@ export function HistoryTab({ historyManager, playerManager }: { historyManager: 
   const filteredHistory = history.filter(item => (item.mediaType || 'audio') === activeFilter);
 
   const handleRedownload = async (item: HistoryItem) => {
-    if (!item.url && !item.id) return;
+    if ((!item.url && !item.id) || !window.electron) return;
     
     setDownloadingId(item.id);
     setDownloadProgress(0);
     
     try {
-      const response = await (window as any).electron.convert({ 
+      const response = await window.electron.convert({ 
         url: item.url || `https://youtube.com/watch?v=${item.id}`, 
         title: item.title,
         quality: item.mediaType === 'video' ? (item.format.includes('1080') ? '1080' : item.format.includes('720') ? '720' : item.format.includes('480') ? '480' : '360') : (item.format.includes('320') ? '320' : '192'),
         type: item.mediaType || 'audio'
       });
 
-      if (!response.success) {
+      if (!response.success || !response.jobId) {
         throw new Error(response.error || 'Download cancelado ou com erro.');
       }
 
-      const cleanup = (window as any).electron.onProgress(response.jobId, (data: any) => {
+      const cleanup = window.electron.onProgress(response.jobId, (data: ProgressUpdate) => {
         if (data.status === 'error') {
           setDownloadingId(null);
           cleanup();
@@ -64,16 +64,16 @@ export function HistoryTab({ historyManager, playerManager }: { historyManager: 
           }
         }
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       setDownloadingId(null);
-      alert(err.message || 'Falha ao iniciar conversão');
+      alert(err instanceof Error ? err.message : 'Falha ao iniciar conversão');
     }
   };
 
   const handleShowInFolder = async (item: HistoryItem) => {
-    if (!item.filePath) return;
-    const res = await (window as any).electron.showInFolder(item.filePath);
+    if (!item.filePath || !window.electron) return;
+    const res = await window.electron.showInFolder(item.filePath);
     if (!res.success) {
       const wantRedownload = window.confirm('O arquivo de vídeo não foi encontrado (pode ter sido apagado ou movido).\nDeseja baixar novamente?');
       if (wantRedownload) {

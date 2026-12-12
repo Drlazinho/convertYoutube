@@ -39,7 +39,7 @@ export function usePlayer(history: HistoryItem[]) {
     }
   };
 
-  const handlePlayError = (item: HistoryItem) => {
+  const handlePlayError = () => {
     setPlayingId(null);
     setIsPlaying(false);
     alert(`O arquivo não pôde ser reproduzido.\nPode ter sido apagado ou movido do diretório original.`);
@@ -47,7 +47,7 @@ export function usePlayer(history: HistoryItem[]) {
 
   const playItem = (item: HistoryItem) => {
     if (!item.filePath) {
-      handlePlayError(item);
+      handlePlayError();
       return;
     }
 
@@ -61,7 +61,7 @@ export function usePlayer(history: HistoryItem[]) {
     newAudio.ontimeupdate = () => setCurrentTime(newAudio.currentTime);
     newAudio.onloadedmetadata = () => setDuration(newAudio.duration);
     newAudio.onended = () => playNext(item.id);
-    newAudio.onerror = () => handlePlayError(item);
+    newAudio.onerror = () => handlePlayError();
 
     setPlayingId(item.id);
     setCurrentTime(0);
@@ -71,7 +71,7 @@ export function usePlayer(history: HistoryItem[]) {
       setIsPlaying(true);
     }).catch(err => {
       console.error(err);
-      handlePlayError(item);
+      handlePlayError();
     });
 
     audioRef.current = newAudio;
@@ -84,7 +84,7 @@ export function usePlayer(history: HistoryItem[]) {
           audioRef.current.pause();
           setIsPlaying(false);
         } else {
-          audioRef.current.play().then(() => setIsPlaying(true)).catch(() => handlePlayError(item));
+          audioRef.current.play().then(() => setIsPlaying(true)).catch(() => handlePlayError());
         }
       }
     } else {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { BarChart3, Users, Download, Video, Music, Loader2 } from 'lucide-react';
+import { DownloadRecord } from '@/types';
 
 interface Metric {
   total_downloads: number;
@@ -11,7 +12,7 @@ interface Metric {
 
 export function DashboardTab() {
   const [metrics, setMetrics] = useState<Metric | null>(null);
-  const [recentDownloads, setRecentDownloads] = useState<any[]>([]);
+  const [recentDownloads, setRecentDownloads] = useState<DownloadRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

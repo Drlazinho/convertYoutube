@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { Mail, Lock, User, Code, Loader2, Video, AlertCircle } from 'lucide-react';
+import { Mail, Lock, User, Code, Loader2, AlertCircle } from 'lucide-react';
 
 interface AuthScreenProps {
   onLogin: () => void;
@@ -45,8 +45,8 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
         }
       }
       onLogin();
-    } catch (err: any) {
-      setError(err.message || 'Ocorreu um erro durante a autenticação.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Ocorreu um erro durante a autenticação.');
     } finally {
       setLoading(false);
     }
@@ -54,8 +54,8 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
 
   React.useEffect(() => {
     // Escuta o Deep Link voltando do Electron main.js
-    if (typeof window !== 'undefined' && (window as any).electron) {
-      (window as any).electron.onAuthCallback(async (url: string) => {
+    if (typeof window !== 'undefined' && window.electron) {
+      window.electron.onAuthCallback(async (url: string) => {
         try {
           if (url.includes('#')) {
             const params = new URLSearchParams(url.split('#')[1]);
@@ -66,7 +66,7 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
               onLogin();
             }
           }
-        } catch (err: any) {
+        } catch {
           setError('Falha ao processar login externo.');
         }
       });
@@ -87,11 +87,11 @@ export function AuthScreen({ onLogin }: AuthScreenProps) {
         }
       });
       if (error) throw error;
-      if (data?.url && typeof window !== 'undefined' && (window as any).electron) {
-        (window as any).electron.openExternal(data.url);
+      if (data?.url && typeof window !== 'undefined' && window.electron) {
+        window.electron.openExternal(data.url);
       }
-    } catch (err: any) {
-      setError(err.message || 'Erro ao conectar com ' + provider);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erro ao conectar com ' + provider);
     }
   };
 

@@ -1,21 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { HistoryItem } from '@/types';
 
-export function useHistory() {
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [isLoaded, setIsLoaded] = useState(false);
+function readSavedHistory(): HistoryItem[] {
+  if (typeof window === 'undefined') return [];
+  const saved = localStorage.getItem('yt-mp3-history');
+  if (!saved) return [];
+  try {
+    return JSON.parse(saved) as HistoryItem[];
+  } catch (e) {
+    console.error('Failed to parse history', e);
+    return [];
+  }
+}
 
-  useEffect(() => {
-    const saved = localStorage.getItem('yt-mp3-history');
-    if (saved) {
-      try {
-        setHistory(JSON.parse(saved));
-      } catch (e) {
-        console.error('Failed to parse history', e);
-      }
-    }
-    setIsLoaded(true);
-  }, []);
+export function useHistory() {
+  const [history, setHistory] = useState<HistoryItem[]>(readSavedHistory);
+  const isLoaded = true;
 
   const addToHistory = (item: HistoryItem) => {
     setHistory((prev) => {

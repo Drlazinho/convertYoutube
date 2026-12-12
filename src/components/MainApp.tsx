@@ -13,13 +13,14 @@ import { QueuePopover } from './QueuePopover';
 import { Headphones, Gauge, Shield, Video, Play, Pause, SkipBack, SkipForward, Code, Briefcase, MessageCircle, Loader2 } from 'lucide-react';
 import { AuthScreen } from './AuthScreen';
 import { supabase } from '@/lib/supabase';
+import type { Session } from '@supabase/supabase-js';
 
 import { DashboardTab } from './DashboardTab';
 
 export function MainApp() {
   const [activeTab, setActiveTab] = useState<'converter' | 'history' | 'settings' | 'about' | 'dashboard'>('converter');
   const [isQueueOpen, setIsQueueOpen] = useState(false);
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   
   React.useEffect(() => {

@@ -1,7 +1,16 @@
 import React, { useEffect, useState } from 'react'
-import { Download, Video, RefreshCw, History, HelpCircle, Settings, Info, BarChart3, LogOut } from 'lucide-react'
+import { Download, RefreshCw, History, Settings, Info, BarChart3, LogOut } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import packageJson from '../../package.json'
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+interface DragRegionStyle extends React.CSSProperties {
+  WebkitAppRegion?: 'drag' | 'no-drag'
+}
 
 interface HeaderProps {
   activeTab: 'converter' | 'history' | 'settings' | 'about' | 'dashboard'
@@ -13,13 +22,13 @@ interface HeaderProps {
 }
 
 export function Header({ activeTab, setActiveTab, historyCount, activeDownloadsCount, onToggleQueue, isAdmin }: HeaderProps) {
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null)
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isInstallable, setIsInstallable] = useState(false)
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault()
-      setDeferredPrompt(e)
+      setDeferredPrompt(e as BeforeInstallPromptEvent)
       setIsInstallable(true)
     }
 
@@ -43,7 +52,7 @@ export function Header({ activeTab, setActiveTab, historyCount, activeDownloadsC
   return (
     <header className="sticky top-0 z-50 backdrop-blur-xl bg-[#08080a]/80 border-b border-white/[0.06] transition-all flex flex-col">
       {/* Electron Drag Region */}
-      <div className="w-full h-8 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as any} />
+      <div className="w-full h-8 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as DragRegionStyle} />
 
       <div className="max-w-6xl mx-auto px-6 pb-3 pt-1 w-full flex flex-col md:flex-row items-center justify-between gap-4 md:gap-0">
 

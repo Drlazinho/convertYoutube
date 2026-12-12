@@ -1,30 +1,36 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Download, Loader2, Link as LinkIcon, Sparkles, Music, Play, Search, Clock, ChevronDown, X } from 'lucide-react'
+import { Download, Loader2, Link as LinkIcon, Play, Search, Clock, X } from 'lucide-react'
 import { useHistory } from '@/hooks/useHistory'
+import { useQueue } from '@/hooks/useQueue'
+import { ProgressUpdate, VideoInfo } from '@/types'
 
-export function ConverterTab({ historyManager, queueManager }: { historyManager: ReturnType<typeof useHistory>, queueManager: any }) {
+function readSearchHistory(): string[] {
+  if (typeof window === 'undefined') return []
+  const savedHistory = localStorage.getItem('yt-search-history')
+  if (!savedHistory) return []
+  try {
+    return JSON.parse(savedHistory) as string[]
+  } catch {
+    return []
+  }
+}
+
+export function ConverterTab({ historyManager, queueManager }: { historyManager: ReturnType<typeof useHistory>, queueManager: ReturnType<typeof useQueue> }) {
   const [query, setQuery] = useState('')
   const [mediaType, setMediaType] = useState<'audio' | 'video'>('audio')
   const [quality, setQuality] = useState('mp3-320')
-  const [preview, setPreview] = useState<any>(null)
-  const [streamUrl, setStreamUrl] = useState<string | null>(null)
-  const [streamLoading, setStreamLoading] = useState(false)
-  const [searchResults, setSearchResults] = useState<any[]>([])
+  const [preview, setPreview] = useState<VideoInfo | null>(null)
+  const [searchResults, setSearchResults] = useState<VideoInfo[]>([])
   const [loading, setLoading] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const ITEMS_PER_PAGE = 10
-  const [searchHistory, setSearchHistory] = useState<string[]>([])
+  const [searchHistory, setSearchHistory] = useState<string[]>(readSearchHistory)
   const [showHistory, setShowHistory] = useState(false)
   const [errorStatus, setErrorStatus] = useState<string | null>(null)
 
   const searchContainerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const savedHistory = localStorage.getItem('yt-search-history')
-    if (savedHistory) {
-      try { setSearchHistory(JSON.parse(savedHistory)) } catch (e) { }
-    }
-
     const handleClickOutside = (event: MouseEvent) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
         setShowHistory(false)
@@ -57,9 +63,15 @@ export function ConverterTab({ historyManager, queueManager }: { historyManager:
     setLoading(true)
     setErrorStatus(null)
 
+    if (!window.electron) {
+      setErrorStatus('API do Electron indisponível.')
+      setLoading(false)
+      return
+    }
+
     if (searchTerm.includes('youtube.com') || searchTerm.includes('youtu.be')) {
-      const data = await (window as any).electron.getInfo(searchTerm)
-      if (data.success) {
+      const data = await window.electron.getInfo(searchTerm)
+      if (data.success && data.info) {
         setPreview(data.info)
         setSearchResults([])
         saveSearchHistory(searchTerm)
@@ -67,8 +79,8 @@ export function ConverterTab({ historyManager, queueManager }: { historyManager:
         setErrorStatus(data.error || 'Erro ao buscar.')
       }
     } else {
-      const data = await (window as any).electron.searchYoutube(searchTerm)
-      if (data.success) {
+      const data = await window.electron.searchYoutube(searchTerm)
+      if (data.success && data.results) {
         setSearchResults(data.results)
         setCurrentPage(1)
         saveSearchHistory(searchTerm)
@@ -79,29 +91,38 @@ export function ConverterTab({ historyManager, queueManager }: { historyManager:
     setLoading(false)
   }
 
-  const handleDownload = async (videoInfo: any) => {
-    if (!videoInfo || (!videoInfo.url && !videoInfo.id)) return
+  const handleDownload = async (videoInfo: VideoInfo) => {
+    if (!videoInfo || (!videoInfo.url && !videoInfo.id) || !window.electron) return
 
     setErrorStatus(null)
     setPreview(videoInfo)
 
     try {
-      const response = await (window as any).electron.convert({
+      const response = await window.electron.convert({
         url: videoInfo.url || `https://youtube.com/watch?v=${videoInfo.id}`,
         title: videoInfo.title,
         quality: mediaType === 'video' ? quality : (quality.includes('320') ? '320' : '192'),
         type: mediaType
       })
 
-      if (!response.success) {
+      if (!response.success || !response.jobId) {
         throw new Error(response.error || 'Download cancelado ou com erro.')
       }
 
       const { jobId } = response
       queueManager.addJob(jobId, videoInfo)
 
-      const cleanup = (window as any).electron.onProgress(jobId, (data: any) => {
-        queueManager.updateJob(jobId, data)
+      const cleanup = window.electron.onProgress(jobId, (data: ProgressUpdate) => {
+        if (data.status !== 'done') {
+          queueManager.updateJob(jobId, {
+            status: data.status,
+            percent: data.percent,
+            totalSize: data.totalSize,
+            speed: data.speed,
+            eta: data.eta,
+            error: data.error,
+          })
+        }
 
         if (data.status === 'error') {
           cleanup()
@@ -131,10 +152,11 @@ export function ConverterTab({ historyManager, queueManager }: { historyManager:
           });
         }
       })
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      if (err.message !== 'Download cancelado pelo usuário.') {
-        setErrorStatus(err.message)
+      const message = err instanceof Error ? err.message : 'Erro ao iniciar conversão.'
+      if (message !== 'Download cancelado pelo usuário.') {
+        setErrorStatus(message)
       }
     }
   }
@@ -300,7 +322,7 @@ export function ConverterTab({ historyManager, queueManager }: { historyManager:
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <button
-                  onClick={() => (window as any).electron.openPreviewWindow(item.url || `https://youtube.com/watch?v=${item.id}`)}
+                  onClick={() => window.electron?.openPreviewWindow(item.url || `https://youtube.com/watch?v=${item.id}`)}
                   className="bg-white/[0.05] hover:bg-white/[0.1] text-white px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
                 >
                   <Play className="w-3.5 h-3.5" /> Prévia
@@ -343,7 +365,7 @@ export function ConverterTab({ historyManager, queueManager }: { historyManager:
       {preview && (
         <div className="bg-[#15161C] border border-brand-500/20 rounded-2xl overflow-hidden shadow-2xl flex flex-col md:flex-row animate-in fade-in slide-in-from-bottom-4">
           <div
-            onClick={() => (window as any).electron.openPreviewWindow(preview.url || `https://youtube.com/watch?v=${preview.id}`)}
+            onClick={() => window.electron?.openPreviewWindow(preview.url || `https://youtube.com/watch?v=${preview.id}`)}
             className="w-full md:w-[40%] bg-black relative flex flex-col items-center justify-center overflow-hidden min-h-[200px] group cursor-pointer"
             title="Abrir no YouTube"
           >
